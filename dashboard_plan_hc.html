@@ -7042,6 +7042,212 @@
       return outRows;
     }
 
+    const OT_HOURS_STORAGE_KEY = 'dash_ot_hours_per_shift_v1';
+
+    function getOTHoursPerShift() {
+      try {
+        if (typeof localStorage !== 'undefined' && localStorage.getItem) {
+          const raw = localStorage.getItem(OT_HOURS_STORAGE_KEY);
+          const n = parseFloat(raw);
+          if (!isNaN(n) && n > 0 && n <= 24) return n;
+        }
+      } catch (e) {}
+      return 10.7; // Trung bình giờ sản xuất chuẩn 1 ca (Ngày 10.83h / Đêm 10.58h)
+    }
+
+    function setOTHoursPerShift(val) {
+      const n = parseFloat(val);
+      if (isNaN(n) || n <= 0 || n > 24) return;
+      try {
+        if (typeof localStorage !== 'undefined' && localStorage.setItem) {
+          localStorage.setItem(OT_HOURS_STORAGE_KEY, String(n));
+        }
+      } catch (e) {}
+
+      const scHT = document.getElementById('scrollContainerHT');
+      const scAssy = document.getElementById('scrollContainerAssy');
+      const prevLeftHT = scHT ? scHT.scrollLeft : 0;
+      const prevLeftAssy = scAssy ? scAssy.scrollLeft : 0;
+
+      if (typeof updateUI === 'function') updateUI();
+
+      if (scHT) scHT.scrollLeft = prevLeftHT;
+      if (scAssy) scAssy.scrollLeft = prevLeftAssy;
+    }
+
+    function getOffShiftsTeamTotals(stage, dateStr) {
+      const targetStage = (stage === 'ht') ? 'HARD TEST' : 'ASSEMBLY';
+      let offShifts = ['C', 'D'];
+      if (typeof getShiftScheduleInfo === 'function') {
+        const parts = dateStr.split('-').map(Number);
+        if (parts.length === 3) {
+          const info = getShiftScheduleInfo(parts[0], parts[1], parts[2]);
+          if (info) {
+            offShifts = ['A', 'B', 'C', 'D'].filter(c => info['ca' + c] === 'OFF');
+          }
+        }
+      }
+
+      let offDirect = 0;
+      let offTotalTeam = 0;
+      if (typeof LINE_CONFIG_DATA !== 'undefined' && Array.isArray(LINE_CONFIG_DATA)) {
+        LINE_CONFIG_DATA.forEach(item => {
+          if (item.stage === targetStage && offShifts.includes(item.shiftCode)) {
+            offDirect += (item.directHC || 0);
+            offTotalTeam += (item.totalTeam || item.directHC || 0);
+          }
+        });
+      }
+
+      if (offDirect <= 0 || offTotalTeam <= 0) {
+        if (stage === 'ht') {
+          offDirect = 52;
+          offTotalTeam = 55;
+        } else {
+          offDirect = 88;
+          offTotalTeam = offShifts.includes('C') ? 115 : 112;
+        }
+      }
+
+      return {
+        offShifts,
+        offDirect,
+        offTotalTeam,
+        offSupport: Math.max(0, offTotalTeam - offDirect),
+        ratio: offTotalTeam / offDirect
+      };
+    }
+
+    function computeDailyOTForecast(stage, dateStr, gapVal, otHoursPerShift) {
+      const lackDirect = (gapVal !== null && gapVal !== undefined && !isNaN(gapVal) && gapVal < 0)
+        ? Math.abs(gapVal)
+        : 0;
+      const hrsPerShift = (otHoursPerShift && otHoursPerShift > 0) ? otHoursPerShift : getOTHoursPerShift();
+      const teamInfo = getOffShiftsTeamTotals(stage, dateStr);
+
+      if (lackDirect < 0.05) {
+        return {
+          lackDirect: 0,
+          estDirectOT: 0,
+          estSupportOT: 0,
+          estTotalOT: 0,
+          estHoursOT: 0,
+          hrsPerShift,
+          teamInfo
+        };
+      }
+
+      const estTotalOT = Math.ceil(lackDirect * teamInfo.ratio);
+      const estDirectOT = Math.min(estTotalOT, Math.ceil(lackDirect));
+      const estSupportOT = Math.max(0, estTotalOT - estDirectOT);
+      const estHoursOT = Math.round(estTotalOT * hrsPerShift * 10) / 10;
+
+      return {
+        lackDirect,
+        estDirectOT,
+        estSupportOT,
+        estTotalOT,
+        estHoursOT,
+        hrsPerShift,
+        teamInfo
+      };
+    }
+
+    function buildOTForecastRowsHTML(stage, uniqueDates, dailyMap, todayStr) {
+      const isHT = (stage === 'ht');
+      const hrsPerShift = getOTHoursPerShift();
+      const stickyBg = isHT ? 'bg-[#101b2b]' : 'bg-[#1b1029]';
+      const stickyBorder = isHT ? 'border-cyan-800/60' : 'border-purple-800/60';
+
+      let totalHcSum = 0;
+      let totalHoursSum = 0;
+      let cellsHcHtml = '';
+      let cellsHrsHtml = '';
+
+      uniqueDates.forEach(dt => {
+        const d = dailyMap[dt];
+        const isToday = dt === todayStr;
+        const borderClasses = isToday ? 'border-l border-r border-amber-500/60 ' : 'border-r border-slate-800/80 ';
+        const bgTodayClasses = isToday ? 'bg-amber-500/10 ' : '';
+
+        const gapVal = isHT
+          ? (d.has_act_ht ? (d.act_hc_ht - d.plan_ht) : null)
+          : (d.has_act_assy ? (d.act_hc_assy - d.assy) : null);
+
+        const fc = computeDailyOTForecast(stage, dt, gapVal, hrsPerShift);
+        totalHcSum += fc.estTotalOT;
+        totalHoursSum += fc.estHoursOT;
+
+        if (fc.estTotalOT > 0) {
+          const shiftList = fc.teamInfo.offShifts.map(c => 'Ca ' + c).join('+');
+          const tip = `Thiếu ${fc.lackDirect.toFixed(1)} HC trực tiếp • Huy động ${shiftList} đang OFF (${fc.teamInfo.offTotalTeam} TT+GT / ${fc.teamInfo.offDirect} TT = ${fc.teamInfo.ratio.toFixed(2)}x) → Cần ${fc.estTotalOT} HC (${fc.estDirectOT} TT + ${fc.estSupportOT} GT) × ${hrsPerShift}h = ${fc.estHoursOT.toFixed(1)}h`;
+          cellsHcHtml += `<td title="${tip}" class="p-1.5 text-center ${borderClasses}${bgTodayClasses}">
+            <div class="text-xs font-bold text-amber-300">${fc.estTotalOT}</div>
+            <div class="text-[9px] text-slate-400 leading-tight">${fc.estDirectOT}TT+${fc.estSupportOT}GT</div>
+          </td>`;
+          cellsHrsHtml += `<td title="${tip}" class="p-1.5 text-center ${borderClasses}${bgTodayClasses}text-orange-300 font-semibold font-mono text-[11px]">${fc.estHoursOT.toFixed(1)}h</td>`;
+        } else {
+          cellsHcHtml += `<td class="p-1.5 text-center ${borderClasses}${bgTodayClasses}text-slate-600">-</td>`;
+          cellsHrsHtml += `<td class="p-1.5 text-center ${borderClasses}${bgTodayClasses}text-slate-600">-</td>`;
+        }
+      });
+
+      const hcBadge = totalHcSum > 0
+        ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono text-[10px] font-bold">${totalHcSum.toLocaleString('en-US')} lượt</span>`
+        : `<span class="text-[10px] text-emerald-400 font-semibold">Đủ</span>`;
+
+      const hrsBadge = totalHoursSum > 0
+        ? `<span class="px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/40 font-mono text-[10px] font-bold">${(Math.round(totalHoursSum * 10) / 10).toLocaleString('en-US')}h</span>`
+        : `<span class="text-[10px] text-emerald-400 font-semibold">0h</span>`;
+
+      const rowHc = `<tr class="bg-amber-950/15 border-b border-slate-700/40">
+        <td class="p-2 ${stickyBg} sticky left-0 z-10 border-r ${stickyBorder}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-amber-300 text-[11px] whitespace-nowrap">Dự toán HC OT (TT+GT)</span>
+            ${hcBadge}
+          </div>
+          <div class="text-[9px] text-slate-400 mt-0.5">Tính cả Trực tiếp + Gián tiếp ca OFF</div>
+        </td>
+        ${cellsHcHtml}
+      </tr>`;
+
+      const rowHrs = `<tr class="bg-orange-950/15 border-b border-slate-700/60">
+        <td class="p-2 ${stickyBg} sticky left-0 z-10 border-r ${stickyBorder}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-orange-300 text-[11px] whitespace-nowrap">Dự toán Giờ OT</span>
+            ${hrsBadge}
+          </div>
+          <div class="flex items-center gap-1 text-[9px] text-slate-400 mt-0.5">
+            <span>Giờ/ca OT:</span>
+            <input type="number" value="${hrsPerShift}" step="0.1" min="1" max="24" onchange="setOTHoursPerShift(this.value)" onclick="event.stopPropagation()" title="Số giờ công OT mỗi người/ca (mặc định 10.7h)" class="w-11 px-1 py-0.2 bg-slate-900 border border-slate-600 rounded text-orange-300 font-mono text-[10px] text-center focus:outline-none focus:border-amber-400">
+            <span>h</span>
+          </div>
+        </td>
+        ${cellsHrsHtml}
+      </tr>`;
+
+      return rowHc + rowHrs;
+    }
+
+    function buildOTForecastTSVRows(stage, uniqueDates, dailyMap) {
+      const isHT = (stage === 'ht');
+      const hrsPerShift = getOTHoursPerShift();
+      const hcRow = [isHT ? 'Dự toán HC OT HT (TT+GT)' : 'Dự toán HC OT A\'ssy (TT+GT)'];
+      const hrsRow = [isHT ? `Dự toán Giờ OT HT (${hrsPerShift}h/ca)` : `Dự toán Giờ OT A\'ssy (${hrsPerShift}h/ca)`];
+
+      uniqueDates.forEach(dt => {
+        const d = dailyMap[dt];
+        const gapVal = isHT
+          ? (d.has_act_ht ? (d.act_hc_ht - d.plan_ht) : null)
+          : (d.has_act_assy ? (d.act_hc_assy - d.assy) : null);
+        const fc = computeDailyOTForecast(stage, dt, gapVal, hrsPerShift);
+        hcRow.push(fc.estTotalOT > 0 ? fc.estTotalOT : 0);
+        hrsRow.push(fc.estHoursOT > 0 ? fc.estHoursOT.toFixed(1) : '0.0');
+      });
+
+      return [hcRow, hrsRow];
+    }
+
                 function renderMatrix(data) {
       hideDateTooltip();
       const tableHT = document.getElementById('matrixTableHT');
@@ -7241,11 +7447,13 @@
       rActLineAssy += '</tr>';
       rGapLineAssy += '</tr>';
 
+      const estOtHtRows = (typeof buildOTForecastRowsHTML === 'function') ? buildOTForecastRowsHTML('ht', uniqueDates, dailyMap, todayStr) : '';
+      const estOtAssyRows = (typeof buildOTForecastRowsHTML === 'function') ? buildOTForecastRowsHTML('assy', uniqueDates, dailyMap, todayStr) : '';
       const extraHtRows = (typeof buildLineScheduleRowsHTML === 'function') ? buildLineScheduleRowsHTML('ht', uniqueDates, todayStr) : '';
       const extraAssyRows = (typeof buildLineScheduleRowsHTML === 'function') ? buildLineScheduleRowsHTML('assy', uniqueDates, todayStr) : '';
 
-      if (tableHT) tableHT.innerHTML = `<tbody>${rDateHT}${rQtyHT}${rPlanHT}${rActHT}${rGapHT}${extraHtRows}</tbody>`;
-      if (tableAssy) tableAssy.innerHTML = `<tbody>${rDateAssy}${rQtyAssy}${rPlanAssy}${rActAssy}${rGapAssy}${rPlanLineAssy}${rActLineAssy}${rGapLineAssy}${extraAssyRows}</tbody>`;
+      if (tableHT) tableHT.innerHTML = `<tbody>${rDateHT}${rQtyHT}${rPlanHT}${rActHT}${rGapHT}${estOtHtRows}${extraHtRows}</tbody>`;
+      if (tableAssy) tableAssy.innerHTML = `<tbody>${rDateAssy}${rQtyAssy}${rPlanAssy}${rActAssy}${rGapAssy}${rPlanLineAssy}${rActLineAssy}${rGapLineAssy}${estOtAssyRows}${extraAssyRows}</tbody>`;
 
       initScrollSync();
     }
@@ -7535,19 +7743,21 @@
       let btnId = 'copyAllPlanBtn';
       let title = 'toàn bộ bảng';
 
+      const estOtHtTSV = (typeof buildOTForecastTSVRows === 'function') ? buildOTForecastTSVRows('ht', uniqueDates, dailyMap) : [];
+      const estOtAssyTSV = (typeof buildOTForecastTSVRows === 'function') ? buildOTForecastTSVRows('assy', uniqueDates, dailyMap) : [];
       const extraHtTSV = (typeof buildLineScheduleTSVRows === 'function') ? buildLineScheduleTSVRows('ht', uniqueDates) : [];
       const extraAssyTSV = (typeof buildLineScheduleTSVRows === 'function') ? buildLineScheduleTSVRows('assy', uniqueDates) : [];
 
       if (target === 'ht') {
-        rows = [dateRow, qtyHtRow, planHtRow, actHtRow, gapHtRow, ...extraHtTSV];
+        rows = [dateRow, qtyHtRow, planHtRow, actHtRow, gapHtRow, ...estOtHtTSV, ...extraHtTSV];
         btnId = 'copyBtnHT';
         title = 'bảng HARD TEST (HT)';
       } else if (target === 'assy') {
-        rows = [dateRow, qtyAssyRow, planAssyRow, actAssyRow, gapAssyRow, planLineAssyRow, actLineAssyRow, gapLineAssyRow, ...extraAssyTSV];
+        rows = [dateRow, qtyAssyRow, planAssyRow, actAssyRow, gapAssyRow, planLineAssyRow, actLineAssyRow, gapLineAssyRow, ...estOtAssyTSV, ...extraAssyTSV];
         btnId = 'copyBtnAssy';
         title = 'bảng ASSEMBLY (A\'SSY)';
       } else {
-        rows = [dateRow, qtyHtRow, planHtRow, actHtRow, gapHtRow, ...extraHtTSV, qtyAssyRow, planAssyRow, actAssyRow, gapAssyRow, planLineAssyRow, actLineAssyRow, gapLineAssyRow, ...extraAssyTSV];
+        rows = [dateRow, qtyHtRow, planHtRow, actHtRow, gapHtRow, ...estOtHtTSV, ...extraHtTSV, qtyAssyRow, planAssyRow, actAssyRow, gapAssyRow, planLineAssyRow, actLineAssyRow, gapLineAssyRow, ...estOtAssyTSV, ...extraAssyTSV];
         btnId = 'copyAllPlanBtn';
         title = 'toàn bộ bảng (cả HT & ASSEMBLY)';
       }
