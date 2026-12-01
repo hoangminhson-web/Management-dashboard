@@ -1862,10 +1862,16 @@
               <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
               <span class="text-xs sm:text-sm font-bold text-cyan-300 uppercase tracking-wide">PHẦN 1: BẢNG MA TRẬN HARD TEST (HT)</span>
             </div>
-            <button onclick="copyTSVToClipboard('ht')" id="copyBtnHT" title="Sao chép bảng Hard Test để Paste vào Google Sheets" class="px-2.5 py-1 bg-cyan-600/80 hover:bg-cyan-600 text-white rounded-lg transition text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
-              <span>Copy Bảng HT</span>
-            </button>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="toggleOTAndScheduleSection('ht')" id="btnToggleOtSchedHT" aria-expanded="false" title="Mở / Ẩn phần Dự toán HC OT, Giờ OT & Sắp xếp line HT" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 hover:text-amber-200 border border-amber-500/40 rounded-lg transition text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                <span>📌</span>
+                <span id="labelToggleOtSchedHT">Dự toán OT &amp; Phân bổ Line</span>
+              </button>
+              <button onclick="copyTSVToClipboard('ht')" id="copyBtnHT" title="Sao chép bảng Hard Test để Paste vào Google Sheets" class="px-2.5 py-1 bg-cyan-600/80 hover:bg-cyan-600 text-white rounded-lg transition text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+                <span>Copy Bảng HT</span>
+              </button>
+            </div>
           </div>
 
           <div id="scrollContainerHT" class="overflow-x-auto custom-scrollbar border border-sky-900/60 rounded-lg bg-[#0f172a]">
@@ -1882,10 +1888,16 @@
               <span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
               <span class="text-xs sm:text-sm font-bold text-purple-300 uppercase tracking-wide">PHẦN 2: BẢNG MA TRẬN ASSEMBLY (A'SSY)</span>
             </div>
-            <button onclick="copyTSVToClipboard('assy')" id="copyBtnAssy" title="Sao chép bảng Assembly để Paste vào Google Sheets" class="px-2.5 py-1 bg-purple-600/80 hover:bg-purple-600 text-white rounded-lg transition text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
-              <span>Copy Bảng Assembly</span>
-            </button>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="toggleOTAndScheduleSection('assy')" id="btnToggleOtSchedAssy" aria-expanded="false" title="Mở / Ẩn phần Dự toán HC OT, Giờ OT & Phân bổ line Assembly" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 hover:text-amber-200 border border-amber-500/40 rounded-lg transition text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                <span>📌</span>
+                <span id="labelToggleOtSchedAssy">Dự toán OT &amp; Phân bổ Line</span>
+              </button>
+              <button onclick="copyTSVToClipboard('assy')" id="copyBtnAssy" title="Sao chép bảng Assembly để Paste vào Google Sheets" class="px-2.5 py-1 bg-purple-600/80 hover:bg-purple-600 text-white rounded-lg transition text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+                <span>Copy Bảng Assembly</span>
+              </button>
+            </div>
           </div>
 
           <div id="scrollContainerAssy" class="overflow-x-auto custom-scrollbar border border-purple-900/60 rounded-lg bg-[#0f172a]">
@@ -7386,6 +7398,38 @@
       return [hcRow, hrsRow];
     }
 
+    const otScheduleExpanded = { ht: false, assy: false }; // Mặc định ẩn phần Dự toán OT & Phân bổ line
+
+    function toggleOTAndScheduleSection(stage, forceExpand) {
+      otScheduleExpanded[stage] = (typeof forceExpand === 'boolean') ? forceExpand : !otScheduleExpanded[stage];
+      const isOpen = otScheduleExpanded[stage];
+      const btn = document.getElementById(stage === 'ht' ? 'btnToggleOtSchedHT' : 'btnToggleOtSchedAssy');
+      const lbl = document.getElementById(stage === 'ht' ? 'labelToggleOtSchedHT' : 'labelToggleOtSchedAssy');
+      if (btn && btn.setAttribute) {
+        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        if (btn.classList) {
+          if (isOpen) {
+            btn.classList.add('bg-amber-500/20', 'border-amber-400/70');
+          } else {
+            btn.classList.remove('bg-amber-500/20', 'border-amber-400/70');
+          }
+        }
+      }
+      if (lbl) {
+        lbl.textContent = isOpen ? 'Ẩn Dự toán OT & Phân bổ Line' : 'Dự toán OT & Phân bổ Line';
+      }
+
+      const scHT = document.getElementById('scrollContainerHT');
+      const scAssy = document.getElementById('scrollContainerAssy');
+      const prevLeftHT = scHT ? scHT.scrollLeft : 0;
+      const prevLeftAssy = scAssy ? scAssy.scrollLeft : 0;
+
+      if (typeof updateUI === 'function') updateUI();
+
+      if (scHT) scHT.scrollLeft = prevLeftHT;
+      if (scAssy) scAssy.scrollLeft = prevLeftAssy;
+    }
+
                 function renderMatrix(data) {
       hideDateTooltip();
       const tableHT = document.getElementById('matrixTableHT');
@@ -7585,10 +7629,12 @@
       rActLineAssy += '</tr>';
       rGapLineAssy += '</tr>';
 
-      const estOtHtRows = (typeof buildOTForecastRowsHTML === 'function') ? buildOTForecastRowsHTML('ht', uniqueDates, dailyMap, todayStr) : '';
-      const estOtAssyRows = (typeof buildOTForecastRowsHTML === 'function') ? buildOTForecastRowsHTML('assy', uniqueDates, dailyMap, todayStr) : '';
-      const extraHtRows = (typeof buildLineScheduleRowsHTML === 'function') ? buildLineScheduleRowsHTML('ht', uniqueDates, todayStr) : '';
-      const extraAssyRows = (typeof buildLineScheduleRowsHTML === 'function') ? buildLineScheduleRowsHTML('assy', uniqueDates, todayStr) : '';
+      const showHtOtSched = Boolean(typeof otScheduleExpanded !== 'undefined' && otScheduleExpanded.ht);
+      const showAssyOtSched = Boolean(typeof otScheduleExpanded !== 'undefined' && otScheduleExpanded.assy);
+      const estOtHtRows = (showHtOtSched && typeof buildOTForecastRowsHTML === 'function') ? buildOTForecastRowsHTML('ht', uniqueDates, dailyMap, todayStr) : '';
+      const estOtAssyRows = (showAssyOtSched && typeof buildOTForecastRowsHTML === 'function') ? buildOTForecastRowsHTML('assy', uniqueDates, dailyMap, todayStr) : '';
+      const extraHtRows = (showHtOtSched && typeof buildLineScheduleRowsHTML === 'function') ? buildLineScheduleRowsHTML('ht', uniqueDates, todayStr) : '';
+      const extraAssyRows = (showAssyOtSched && typeof buildLineScheduleRowsHTML === 'function') ? buildLineScheduleRowsHTML('assy', uniqueDates, todayStr) : '';
 
       if (tableHT) tableHT.innerHTML = `<tbody>${rDateHT}${rQtyHT}${rPlanHT}${rActHT}${rGapHT}${estOtHtRows}${extraHtRows}</tbody>`;
       if (tableAssy) tableAssy.innerHTML = `<tbody>${rDateAssy}${rQtyAssy}${rPlanAssy}${rActAssy}${rGapAssy}${rPlanLineAssy}${rActLineAssy}${rGapLineAssy}${estOtAssyRows}${extraAssyRows}</tbody>`;
