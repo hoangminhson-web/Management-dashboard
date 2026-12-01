@@ -6693,73 +6693,72 @@
     function buildLineScheduleRowsHTML(stage, uniqueDates, todayStr) {
       const { htLines, assyLines } = getMatrixLineConfigs();
       const overrides = loadLineSchedOverrides();
+      const fp = (typeof FOLLOW_PLAN_LINE_DATA !== 'undefined' && FOLLOW_PLAN_LINE_DATA) ? FOLLOW_PLAN_LINE_DATA : {};
+      const stageRecs = (fp[stage] && fp[stage].records) ? fp[stage].records : {};
       const hasOv = overrides[stage] && Object.keys(overrides[stage]).length > 0;
       const lines = (stage === 'ht') ? htLines : assyLines;
 
-      // Tính trước hiệu ứng của từng line theo ngày và đếm tổng theo line
+      // Tính trước hiệu ứng của từng line theo ngày và tổng tích lũy 5 cột (OFF 70%, Nghỉ Phép, Nghỉ Bù, Làm Bù, OT)
       const lineEffects = {};
-      const lineTotals = {};
+      const lineAllTotals = {};
       const dailyTotals = {};
-      let grandOT = 0, grandLB = 0, grandNB = 0, grandNP = 0, grandOFF70 = 0;
 
       uniqueDates.forEach(dt => {
-        dailyTotals[dt] = { dayActive: 0, nightActive: 0, ot: 0, lb: 0, nb: 0, np: 0, off70: 0, byShift: {} };
+        dailyTotals[dt] = { dayActive: 0, nightActive: 0, ot: 0, lb: 0, nb: 0, np: 0, off70: 0 };
       });
 
       lines.forEach(lineObj => {
         lineEffects[lineObj.id] = {};
-        lineTotals[lineObj.id] = { ot: 0, lb: 0, nb: 0, np: 0, off70: 0 };
-        uniqueDates.forEach(dt => {
+        lineAllTotals[lineObj.id] = { off70: 0, np: 0, nb: 0, lb: 0, ot: 0 };
+
+        // Gộp tất cả các ngày (trong sheet, trong overrides, và trong khoảng lọc) để tổng hợp khớp bảng gốc Follow plan HC
+        const allDateSet = new Set(uniqueDates);
+        if (stageRecs[lineObj.id]) {
+          Object.keys(stageRecs[lineObj.id]).forEach(dt => allDateSet.add(dt));
+        }
+        if (overrides[stage]) {
+          const prefix = lineObj.id + '|';
+          Object.keys(overrides[stage]).forEach(k => {
+            if (k.startsWith(prefix)) allDateSet.add(k.slice(prefix.length));
+          });
+        }
+
+        allDateSet.forEach(dt => {
           const vals = getEffectiveLineCellValues(stage, lineObj.id, dt, overrides);
           const eff = evaluateLineDayEffect(lineObj, dt, vals);
-          lineEffects[lineObj.id][dt] = { eff, vals };
 
-          lineTotals[lineObj.id].ot += eff.otCount;
-          lineTotals[lineObj.id].lb += eff.lbCount;
-          lineTotals[lineObj.id].nb += eff.nbCount;
-          lineTotals[lineObj.id].np += eff.npCount;
-          lineTotals[lineObj.id].off70 += eff.off70Count;
+          lineAllTotals[lineObj.id].off70 += eff.off70Count;
+          lineAllTotals[lineObj.id].np += eff.npCount;
+          lineAllTotals[lineObj.id].nb += eff.nbCount;
+          lineAllTotals[lineObj.id].lb += eff.lbCount;
+          lineAllTotals[lineObj.id].ot += eff.otCount;
 
-          grandOT += eff.otCount;
-          grandLB += eff.lbCount;
-          grandNB += eff.nbCount;
-          grandNP += eff.npCount;
-          grandOFF70 += eff.off70Count;
-
-          const dTot = dailyTotals[dt];
-          dTot.dayActive += eff.dayActive;
-          dTot.nightActive += eff.nightActive;
-          dTot.ot += eff.otCount;
-          dTot.lb += eff.lbCount;
-          dTot.nb += eff.nbCount;
-          dTot.np += eff.npCount;
-          dTot.off70 += eff.off70Count;
-
-          if (!dTot.byShift[lineObj.shift]) {
-            dTot.byShift[lineObj.shift] = { status: eff.caStatus, activeLines: 0, activeHC: 0, ot: 0, lb: 0, nb: 0, np: 0, off70: 0 };
+          if (dailyTotals[dt]) {
+            lineEffects[lineObj.id][dt] = { eff, vals };
+            const dTot = dailyTotals[dt];
+            dTot.dayActive += eff.dayActive;
+            dTot.nightActive += eff.nightActive;
+            dTot.ot += eff.otCount;
+            dTot.lb += eff.lbCount;
+            dTot.nb += eff.nbCount;
+            dTot.np += eff.npCount;
+            dTot.off70 += eff.off70Count;
           }
-          const shTot = dTot.byShift[lineObj.shift];
-          const isLineActive = (eff.dayActive + eff.nightActive) > 0;
-          if (isLineActive) {
-            shTot.activeLines += (eff.dayActive + eff.nightActive);
-            shTot.activeHC += lineObj.hc * (eff.dayActive + eff.nightActive);
-          }
-          shTot.ot += eff.otCount;
-          shTot.lb += eff.lbCount;
-          shTot.nb += eff.nbCount;
-          shTot.np += eff.npCount;
-          shTot.off70 += eff.off70Count;
         });
       });
 
-      const formatMiniSummary = (tot) => {
-        const pills = [];
-        if (tot.ot > 0) pills.push(`<span class="px-1 rounded bg-amber-500/20 text-amber-300">OT:${tot.ot}</span>`);
-        if (tot.lb > 0) pills.push(`<span class="px-1 rounded bg-emerald-500/20 text-emerald-300">LB:${tot.lb}</span>`);
-        if (tot.nb > 0) pills.push(`<span class="px-1 rounded bg-rose-500/20 text-rose-300">NB:${tot.nb}</span>`);
-        if (tot.np > 0) pills.push(`<span class="px-1 rounded bg-purple-500/20 text-purple-300">NP:${tot.np}</span>`);
-        if (tot.off70 > 0) pills.push(`<span class="px-1 rounded bg-slate-600/40 text-slate-300">70%:${tot.off70}</span>`);
-        return pills.length ? `<div class="flex flex-wrap gap-1 mt-0.5 text-[9px]">${pills.join('')}</div>` : '';
+      const renderFiveColValues = (tot) => {
+        const cell = (v, activeCls) => {
+          const cls = v > 0 ? activeCls : 'text-slate-500';
+          return `<span class="py-0.5 px-1 text-center ${cls}">${v}</span>`;
+        };
+        return `<div class="grid grid-cols-5 divide-x divide-slate-800/70 shrink-0 w-[215px] font-mono text-[11px] border-l border-slate-700/80 pl-1">
+          ${cell(tot.off70, 'bg-slate-600/45 text-white font-bold rounded')}
+          ${cell(tot.np, 'bg-purple-500/25 text-purple-300 font-bold rounded')}
+          ${cell(tot.nb, 'bg-rose-500/25 text-rose-300 font-bold rounded')}
+          ${cell(tot.lb, 'bg-emerald-500/25 text-emerald-300 font-bold rounded')}
+          ${cell(tot.ot, 'bg-amber-500/25 text-amber-300 font-bold rounded')}
+        </div>`;
       };
 
       const isHT = (stage === 'ht');
@@ -6767,20 +6766,29 @@
       const stickyBorder = isHT ? 'border-cyan-800/60' : 'border-purple-800/60';
       const baseLineExpected = isHT ? 2 : 6;
 
-      // Dòng Header tổng hợp (HT: trên dòng 17-20; Assembly: chính là dòng 28)
-      const grandPills = formatMiniSummary({ ot: grandOT, lb: grandLB, nb: grandNB, np: grandNP, off70: grandOFF70 });
+      // Dòng Header tổng hợp (kèm 5 cột: OFF 70% | Nghỉ Phép | Nghỉ Bù | Làm Bù | OT)
       const resetBtnHtml = hasOv
-        ? `<button type="button" onclick="resetLineSchedOverrides('${stage}')" title="Xóa các chỉnh tay và khôi phục theo Bảng Phân Ca / Follow plan HC" class="ml-1 px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-[9px] border border-slate-600 cursor-pointer">↺ Reset</button>`
+        ? `<button type="button" onclick="resetLineSchedOverrides('${stage}')" title="Xóa các chỉnh tay và khôi phục theo Bảng Phân Ca / Follow plan HC" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-[9px] border border-slate-600 cursor-pointer shrink-0">↺ Reset</button>`
         : '';
 
       let html = `<tr class="${isHT ? 'bg-cyan-950/35 border-t-2 border-cyan-600/50' : 'bg-purple-950/40 border-t-2 border-purple-600/50'} border-b border-slate-700/80">`;
-      html += `<td class="p-2.5 ${stickyBgHead} sticky left-0 z-10 border-r ${stickyBorder} min-w-[150px]">
-        <div class="flex items-center justify-between gap-1">
-          <span class="font-bold text-[11px] ${isHT ? 'text-cyan-300' : 'text-purple-300'}">📌 ${isHT ? 'Sắp xếp Line HT' : 'Phân bổ Line A\'ssy'}</span>
-          ${resetBtnHtml}
+      html += `<td class="p-2 ${stickyBgHead} sticky left-0 z-10 border-r ${stickyBorder} min-w-[305px]">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-col gap-0.5 min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="font-bold text-[11px] whitespace-nowrap ${isHT ? 'text-cyan-300' : 'text-purple-300'}">📌 ${isHT ? 'Sắp xếp Line HT' : 'Phân bổ Line A\'ssy'}</span>
+              ${resetBtnHtml}
+            </div>
+            <span class="text-[9px] text-slate-400">Click ô ngày để xếp lịch</span>
+          </div>
+          <div class="grid grid-cols-5 divide-x divide-slate-700/60 text-center shrink-0 w-[215px] text-[9px] font-bold border-l border-slate-700/80 pl-1">
+            <span class="text-slate-300 leading-tight px-0.5" title="OFF 70%">OFF<br>70%</span>
+            <span class="text-purple-300 leading-tight px-0.5" title="Nghỉ Phép">Nghỉ<br>Phép</span>
+            <span class="text-rose-300 leading-tight px-0.5" title="Nghỉ Bù">Nghỉ<br>Bù</span>
+            <span class="text-emerald-300 leading-tight px-0.5" title="Làm Bù">Làm<br>Bù</span>
+            <span class="text-amber-300 flex items-center justify-center px-0.5" title="OT">OT</span>
+          </div>
         </div>
-        <div class="text-[9px] text-slate-400 mt-0.5">OT • Làm bù • Nghỉ bù</div>
-        ${grandPills}
       </td>`;
 
       uniqueDates.forEach(dt => {
@@ -6808,23 +6816,22 @@
       html += '</tr>';
 
       const shiftPalette = {
-        A: { text: 'text-rose-300', rowBg: 'bg-rose-950/20', label: 'Tổng Ca A' },
-        B: { text: 'text-sky-300', rowBg: 'bg-sky-950/20', label: 'Tổng Ca B' },
-        C: { text: 'text-amber-300', rowBg: 'bg-amber-950/20', label: 'Tổng Ca C' },
-        D: { text: 'text-emerald-300', rowBg: 'bg-emerald-950/20', label: 'Tổng Ca D' }
+        A: { text: 'text-rose-300' },
+        B: { text: 'text-sky-300' },
+        C: { text: 'text-amber-300' },
+        D: { text: 'text-emerald-300' }
       };
 
       if (isHT) {
         // Dòng 17..20 trong sheet Follow plan HC: A, B, C, D
         htLines.forEach(lineObj => {
           const sp = shiftPalette[lineObj.shift] || shiftPalette.A;
-          const summaryHtml = formatMiniSummary(lineTotals[lineObj.id]);
           html += `<tr class="bg-[#0f172a]/90 border-b border-slate-800/70 hover:bg-slate-800/30">`;
-          html += `<td class="p-2 bg-[#101b2b] sticky left-0 z-10 border-r ${stickyBorder}">
+          html += `<td class="p-2 bg-[#101b2b] sticky left-0 z-10 border-r ${stickyBorder} min-w-[305px]">
             <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-xs ${sp.text}">Ca ${lineObj.id} <span class="text-[10px] text-slate-400 font-normal">(Line HT)</span></span>
+              <span class="font-bold text-xs ${sp.text} whitespace-nowrap">Ca ${lineObj.id} <span class="text-[10px] text-slate-400 font-normal">(Line HT)</span></span>
+              ${renderFiveColValues(lineAllTotals[lineObj.id])}
             </div>
-            ${summaryHtml}
           </td>`;
           uniqueDates.forEach(dt => {
             const isToday = dt === todayStr;
@@ -6842,14 +6849,13 @@
           const groupLines = assyLines.filter(l => l.shift === shiftCode);
 
           groupLines.forEach((lineObj, gIdx) => {
-            const summaryHtml = formatMiniSummary(lineTotals[lineObj.id]);
             const rowBorderCls = (gIdx === groupLines.length - 1) ? 'border-purple-800/50' : 'border-slate-800/70';
             html += `<tr class="bg-[#0f172a]/90 border-b ${rowBorderCls} hover:bg-slate-800/30">`;
-            html += `<td class="p-2 bg-[#1b1029] sticky left-0 z-10 border-r ${stickyBorder}">
+            html += `<td class="p-2 bg-[#1b1029] sticky left-0 z-10 border-r ${stickyBorder} min-w-[305px]">
               <div class="flex items-center justify-between gap-2">
-                <span class="font-semibold text-[11px] text-slate-200">Line <b class="${sp.text}">${lineObj.id}</b></span>
+                <span class="font-semibold text-[11px] text-slate-200 whitespace-nowrap">Line <b class="${sp.text}">${lineObj.id}</b></span>
+                ${renderFiveColValues(lineAllTotals[lineObj.id])}
               </div>
-              ${summaryHtml}
             </td>`;
             uniqueDates.forEach(dt => {
               const isToday = dt === todayStr;
