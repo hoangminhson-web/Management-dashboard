@@ -6640,17 +6640,13 @@
       let inner = '';
       if (hasDayAction || hasNightAction) {
         const parts = [];
-        if (eff.dayTag) parts.push(renderSingleTag(eff.dayTag, '☀ '));
-        if (eff.nightTag) parts.push(renderSingleTag(eff.nightTag, '🌙 '));
+        if (eff.dayTag && eff.dayTag.type !== 'NUM') parts.push(renderSingleTag(eff.dayTag, '☀ '));
+        if (eff.nightTag && eff.nightTag.type !== 'NUM') parts.push(renderSingleTag(eff.nightTag, '🌙 '));
         inner = `<div class="flex flex-col items-center gap-0.5">${parts.join('')}</div>`;
-      } else if (eff.dayTag && eff.dayTag.type === 'NUM') {
-        inner = renderSingleTag(eff.dayTag, '☀ ');
-      } else if (eff.nightTag && eff.nightTag.type === 'NUM') {
-        inner = renderSingleTag(eff.nightTag, '🌙 ');
       } else if (eff.caStatus === 'NGÀY') {
-        inner = `<span class="text-[10px] text-amber-300/75 font-medium">☀ ${lineObj.hc}</span>`;
+        inner = `<span class="text-[11px] text-amber-300/80 font-medium">☀</span>`;
       } else if (eff.caStatus === 'ĐÊM') {
-        inner = `<span class="text-[10px] text-indigo-300/75 font-medium">🌙 ${lineObj.hc}</span>`;
+        inner = `<span class="text-[11px] text-indigo-300/80 font-medium">🌙</span>`;
       } else {
         inner = `<span class="text-[10px] text-slate-600">·</span>`;
       }
@@ -6784,7 +6780,7 @@
       };
 
       if (isHT) {
-        // Dòng 17..20 trong sheet Follow plan HC: A (27), B (25), C (27), D (25/26)
+        // Dòng 17..20 trong sheet Follow plan HC: A, B, C, D
         htLines.forEach(lineObj => {
           const sp = shiftPalette[lineObj.shift] || shiftPalette.A;
           const summaryHtml = formatMiniSummary(lineTotals[lineObj.id]);
@@ -6792,7 +6788,6 @@
           html += `<td class="p-2 bg-[#101b2b] sticky left-0 z-10 border-r ${stickyBorder}">
             <div class="flex items-center justify-between gap-2">
               <span class="font-bold text-xs ${sp.text}">Ca ${lineObj.id} <span class="text-[10px] text-slate-400 font-normal">(Line HT)</span></span>
-              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono text-[10px] font-bold">${lineObj.hc}</span>
             </div>
             ${summaryHtml}
           </td>`;
@@ -6806,19 +6801,18 @@
           html += '</tr>';
         });
       } else {
-        // Dòng 29..45 trong sheet Follow plan HC: 1A..3A -> A, 1B..3B -> B, 1C..3C -> C, 1D..3D -> D
+        // 12 dòng line Assembly (1A..3D) nhóm theo từng ca A, B, C, D
         ['A', 'B', 'C', 'D'].forEach(shiftCode => {
           const sp = shiftPalette[shiftCode];
           const groupLines = assyLines.filter(l => l.shift === shiftCode);
-          const shiftTotalHC = groupLines.reduce((s, l) => s + l.hc, 0);
 
-          groupLines.forEach(lineObj => {
+          groupLines.forEach((lineObj, gIdx) => {
             const summaryHtml = formatMiniSummary(lineTotals[lineObj.id]);
-            html += `<tr class="bg-[#0f172a]/90 border-b border-slate-800/70 hover:bg-slate-800/30">`;
+            const rowBorderCls = (gIdx === groupLines.length - 1) ? 'border-purple-800/50' : 'border-slate-800/70';
+            html += `<tr class="bg-[#0f172a]/90 border-b ${rowBorderCls} hover:bg-slate-800/30">`;
             html += `<td class="p-2 bg-[#1b1029] sticky left-0 z-10 border-r ${stickyBorder}">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-semibold text-[11px] text-slate-200">Line <b class="${sp.text}">${lineObj.id}</b></span>
-                <span class="px-1.5 py-0.5 rounded bg-slate-800 text-purple-300 font-mono text-[10px]">${lineObj.hc} HC</span>
               </div>
               ${summaryHtml}
             </td>`;
@@ -6831,40 +6825,6 @@
             });
             html += '</tr>';
           });
-
-          // Dòng tổng ca (32: A, 36: B, 41: C, 45: D)
-          html += `<tr class="${sp.rowBg} border-b border-purple-800/50 font-semibold">`;
-          html += `<td class="p-2 bg-[#160d24] sticky left-0 z-10 border-r ${stickyBorder}">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-[11px] ${sp.text}">${sp.label}</span>
-              <span class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 ${sp.text} font-mono text-[10px] font-bold">${shiftTotalHC} HC</span>
-            </div>
-          </td>`;
-          uniqueDates.forEach(dt => {
-            const isToday = dt === todayStr;
-            const borderClasses = isToday ? 'border-l border-r border-amber-500/60 ' : 'border-r border-slate-800/80 ';
-            const bgTodayClasses = isToday ? 'bg-amber-500/10 ' : '';
-            const shTot = dailyTotals[dt].byShift[shiftCode];
-            let cellText = '<span class="text-slate-600 text-[10px]">OFF</span>';
-            if (shTot) {
-              const icon = shTot.status === 'NGÀY' ? '☀ ' : (shTot.status === 'ĐÊM' ? '🌙 ' : '');
-              const extras = [];
-              if (shTot.ot > 0) extras.push(`<span class="text-amber-300">+${shTot.ot} OT</span>`);
-              if (shTot.lb > 0) extras.push(`<span class="text-emerald-300">+${shTot.lb} LB</span>`);
-              if (shTot.nb > 0) extras.push(`<span class="text-rose-300">-${shTot.nb} NB</span>`);
-              if (shTot.np > 0) extras.push(`<span class="text-purple-300">-${shTot.np} NP</span>`);
-              if (shTot.off70 > 0) extras.push(`<span class="text-slate-300">-${shTot.off70} 70%</span>`);
-
-              if (shTot.activeLines > 0) {
-                cellText = `<div class="text-[10px] ${sp.text}">${icon}${shTot.activeLines}L (${shTot.activeHC})</div>` +
-                           (extras.length ? `<div class="text-[9px]">${extras.join(' ')}</div>` : '');
-              } else if (extras.length) {
-                cellText = `<div class="text-[9px]">${extras.join(' ')}</div>`;
-              }
-            }
-            html += `<td class="p-1.5 text-center ${borderClasses}${bgTodayClasses}">${cellText}</td>`;
-          });
-          html += '</tr>';
         });
       }
 
@@ -6967,8 +6927,8 @@
         if (eff.dayTag && eff.dayTag.type !== 'NUM') parts.push('Ngày: ' + eff.dayTag.shortLabel);
         if (eff.nightTag && eff.nightTag.type !== 'NUM') parts.push('Đêm: ' + eff.nightTag.shortLabel);
         if (parts.length) return parts.join(' | ');
-        if (eff.caStatus === 'NGÀY') return 'Ngày (' + lineObj.hc + ')';
-        if (eff.caStatus === 'ĐÊM') return 'Đêm (' + lineObj.hc + ')';
+        if (eff.caStatus === 'NGÀY') return 'Ngày';
+        if (eff.caStatus === 'ĐÊM') return 'Đêm';
         return 'OFF';
       };
 
@@ -6991,25 +6951,14 @@
 
       if (stage === 'ht') {
         htLines.forEach(l => {
-          outRows.push([`Line HT Ca ${l.id} (${l.hc} HC)`, ...uniqueDates.map(dt => formatCellTSV(l, dt))]);
+          outRows.push([`Line HT Ca ${l.id}`, ...uniqueDates.map(dt => formatCellTSV(l, dt))]);
         });
       } else {
         ['A', 'B', 'C', 'D'].forEach(sc => {
           const grp = assyLines.filter(l => l.shift === sc);
           grp.forEach(l => {
-            outRows.push([`Line ${l.id} (${l.hc} HC)`, ...uniqueDates.map(dt => formatCellTSV(l, dt))]);
+            outRows.push([`Line ${l.id}`, ...uniqueDates.map(dt => formatCellTSV(l, dt))]);
           });
-          const totHC = grp.reduce((s, l) => s + l.hc, 0);
-          outRows.push([`Tổng Ca ${sc} (${totHC} HC)`, ...uniqueDates.map(dt => {
-            let actL = 0, actHC = 0;
-            grp.forEach(l => {
-              const vals = getEffectiveLineCellValues(stage, l.id, dt, overrides);
-              const eff = evaluateLineDayEffect(l, dt, vals);
-              const c = eff.dayActive + eff.nightActive;
-              actL += c; actHC += c * l.hc;
-            });
-            return actL > 0 ? `${actL}L (${actHC} HC)` : 'OFF';
-          })]);
         });
       }
       return outRows;
