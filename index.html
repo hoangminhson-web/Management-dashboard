@@ -7104,11 +7104,13 @@
 
       let offDirect = 0;
       let offTotalTeam = 0;
+      let offLineCount = 0;
       if (typeof LINE_CONFIG_DATA !== 'undefined' && Array.isArray(LINE_CONFIG_DATA)) {
         LINE_CONFIG_DATA.forEach(item => {
           if (item.stage === targetStage && offShifts.includes(item.shiftCode)) {
             offDirect += (item.directHC || 0);
             offTotalTeam += (item.totalTeam || item.directHC || 0);
+            offLineCount += 1;
           }
         });
       }
@@ -7117,17 +7119,22 @@
         if (stage === 'ht') {
           offDirect = 52;
           offTotalTeam = 55;
+          offLineCount = 2;
         } else {
           offDirect = 88;
           offTotalTeam = offShifts.includes('C') ? 115 : 112;
+          offLineCount = 6;
         }
       }
 
+      const offSupport = Math.max(0, offTotalTeam - offDirect);
       return {
         offShifts,
         offDirect,
         offTotalTeam,
-        offSupport: Math.max(0, offTotalTeam - offDirect),
+        offSupport,
+        offLineCount: offLineCount || (stage === 'ht' ? 2 : 6),
+        offSupportPerLine: offSupport / (offLineCount || (stage === 'ht' ? 2 : 6)),
         ratio: offTotalTeam / offDirect
       };
     }
@@ -7142,10 +7149,47 @@
       if (lackDirect < 0.05) {
         return {
           lackDirect: 0,
+          rawLines: 0,
+          estLinesOT: 0,
           estDirectOT: 0,
           estSupportOT: 0,
           estTotalOT: 0,
           estHoursOT: 0,
+          hrsPerShift,
+          teamInfo
+        };
+      }
+
+      if (stage === 'assy') {
+        const rawLines = lackDirect / 14;
+        // Làm tròn số line thiếu: từ X.2 trở lên làm tròn lên X+1 (VD 1.2 -> 2 line, 1.15 -> 1 line)
+        const estLinesOT = Math.floor(rawLines + 0.8 + 1e-9);
+        if (estLinesOT <= 0) {
+          return {
+            lackDirect,
+            rawLines,
+            estLinesOT: 0,
+            estDirectOT: 0,
+            estSupportOT: 0,
+            estTotalOT: 0,
+            estHoursOT: 0,
+            hrsPerShift,
+            teamInfo
+          };
+        }
+        const estDirectOT = estLinesOT * 14;
+        const estSupportOT = Math.ceil(estLinesOT * teamInfo.offSupportPerLine - 1e-9);
+        const estTotalOT = estDirectOT + estSupportOT;
+        const estHoursOT = Math.round(estTotalOT * hrsPerShift * 10) / 10;
+
+        return {
+          lackDirect,
+          rawLines,
+          estLinesOT,
+          estDirectOT,
+          estSupportOT,
+          estTotalOT,
+          estHoursOT,
           hrsPerShift,
           teamInfo
         };
@@ -7158,6 +7202,8 @@
 
       return {
         lackDirect,
+        rawLines: 0,
+        estLinesOT: 0,
         estDirectOT,
         estSupportOT,
         estTotalOT,
@@ -7194,10 +7240,15 @@
 
         if (fc.estTotalOT > 0) {
           const shiftList = fc.teamInfo.offShifts.map(c => 'Ca ' + c).join('+');
-          const tip = `Thiếu ${fc.lackDirect.toFixed(1)} HC trực tiếp • Huy động ${shiftList} đang OFF (${fc.teamInfo.offTotalTeam} TT+GT / ${fc.teamInfo.offDirect} TT = ${fc.teamInfo.ratio.toFixed(2)}x) → Cần ${fc.estTotalOT} HC (${fc.estDirectOT} TT + ${fc.estSupportOT} GT) × ${hrsPerShift}h = ${fc.estHoursOT.toFixed(1)}h`;
+          const tip = isHT
+            ? `Thiếu ${fc.lackDirect.toFixed(1)} HC trực tiếp • Huy động ${shiftList} đang OFF (${fc.teamInfo.offTotalTeam} TT+GT / ${fc.teamInfo.offDirect} TT = ${fc.teamInfo.ratio.toFixed(2)}x) → Cần ${fc.estTotalOT} HC (${fc.estDirectOT} TT + ${fc.estSupportOT} GT) × ${hrsPerShift}h = ${fc.estHoursOT.toFixed(1)}h`
+            : `Thiếu ${fc.lackDirect.toFixed(1)} HC (${fc.rawLines.toFixed(2)} line ÷ 14) → Làm tròn ${fc.estLinesOT} line (≥ X.2 làm tròn lên) • ${shiftList} OFF (${fc.teamInfo.offSupportPerLine.toFixed(1)} GT/line) → ${fc.estDirectOT} TT + ${fc.estSupportOT} GT = ${fc.estTotalOT} HC × ${hrsPerShift}h = ${fc.estHoursOT.toFixed(1)}h`;
+          const subText = isHT
+            ? `${fc.estDirectOT}TT+${fc.estSupportOT}GT`
+            : `${fc.estLinesOT}L: ${fc.estDirectOT}TT+${fc.estSupportOT}GT`;
           cellsHcHtml += `<td title="${tip}" class="p-1.5 text-center ${borderClasses}${bgTodayClasses}">
             <div class="text-xs font-bold text-amber-300">${fc.estTotalOT}</div>
-            <div class="text-[9px] text-slate-400 leading-tight">${fc.estDirectOT}TT+${fc.estSupportOT}GT</div>
+            <div class="text-[9px] text-slate-400 leading-tight whitespace-nowrap">${subText}</div>
           </td>`;
           cellsHrsHtml += `<td title="${tip}" class="p-1.5 text-center ${borderClasses}${bgTodayClasses}text-orange-300 font-semibold font-mono text-[11px]">${fc.estHoursOT.toFixed(1)}h</td>`;
         } else {
@@ -7220,7 +7271,7 @@
             <span class="font-semibold text-amber-300 text-[11px] whitespace-nowrap">Dự toán HC OT (TT+GT)</span>
             ${hcBadge}
           </div>
-          <div class="text-[9px] text-slate-400 mt-0.5">Tính cả Trực tiếp + Gián tiếp ca OFF</div>
+          <div class="text-[9px] text-slate-400 mt-0.5">${isHT ? 'Tính cả Trực tiếp + Gián tiếp ca OFF' : '14 TT/line (≥ X.2 làm tròn lên) + GT ca OFF'}</div>
         </td>
         ${cellsHcHtml}
       </tr>`;
