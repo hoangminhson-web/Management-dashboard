@@ -1758,6 +1758,13 @@
               <span class="px-2 py-1 rounded-lg bg-[#0f172a] border border-slate-700/80 text-slate-300">
                 Gap tổng: <b id="kpi-gap-ht" class="text-emerald-400 font-bold">0.0</b>
               </span>
+              <div id="kpi-ot-box-ht" class="sm:ml-auto px-3 py-1 rounded-lg bg-amber-950/35 border border-amber-500/45 text-slate-200 flex flex-wrap items-center gap-1.5 shadow-sm" title="Tổng hợp dự toán OT cả tháng (tính cả trực tiếp & gián tiếp)">
+                <span class="text-amber-300 font-semibold">⏱️ Dự toán OT <span id="kpi-ot-month-ht">tháng</span>:</span>
+                <b id="kpi-ot-hc-ht" class="text-amber-200 font-bold">0 HC</b>
+                <span class="text-slate-500">|</span>
+                <b id="kpi-ot-hrs-ht" class="text-orange-300 font-bold font-mono">0.0h</b>
+                <span id="kpi-ot-note-ht" class="text-[10px] text-slate-400"></span>
+              </div>
             </div>
 
             <!-- Thanh điều khiển chế độ xem biểu đồ -->
@@ -1820,6 +1827,13 @@
               <span class="px-2 py-1 rounded-lg bg-[#0f172a] border border-slate-700/80 text-slate-300">
                 Gap tổng: <b id="kpi-gap-assy" class="text-emerald-400 font-bold">0.0</b>
               </span>
+              <div id="kpi-ot-box-assy" class="sm:ml-auto px-3 py-1 rounded-lg bg-amber-950/35 border border-amber-500/45 text-slate-200 flex flex-wrap items-center gap-1.5 shadow-sm" title="Tổng hợp dự toán OT cả tháng (14 TT/line làm tròn từ X.2 + gián tiếp ca OFF)">
+                <span class="text-amber-300 font-semibold">⏱️ Dự toán OT <span id="kpi-ot-month-assy">tháng</span>:</span>
+                <b id="kpi-ot-hc-assy" class="text-amber-200 font-bold">0 HC</b>
+                <span class="text-slate-500">|</span>
+                <b id="kpi-ot-hrs-assy" class="text-orange-300 font-bold font-mono">0.0h</b>
+                <span id="kpi-ot-note-assy" class="text-[10px] text-slate-400"></span>
+              </div>
             </div>
 
             <!-- Thanh điều khiển chế độ xem biểu đồ -->
@@ -6469,6 +6483,7 @@
       renderKPIs(filtered);
       renderCharts(filtered);
       renderMatrix(filtered);
+      if (typeof updateChartMonthOTBoxes === 'function') updateChartMonthOTBoxes(filtered);
     }
 
     
@@ -7403,6 +7418,118 @@
       });
 
       return [hcRow, hrsRow];
+    }
+
+    function computeMonthlyOTSummary(stage, monthYm) {
+      const isHT = (stage === 'ht');
+      const hrsPerShift = getOTHoursPerShift();
+      const monthRows = (typeof rawData !== 'undefined' && Array.isArray(rawData))
+        ? rawData.filter(item => item.date && item.date.startsWith(monthYm))
+        : [];
+
+      const byDate = {};
+      monthRows.forEach(item => {
+        if (!byDate[item.date]) {
+          byDate[item.date] = { plan_ht: 0, assy: 0, act_ht: 0, act_assy: 0, has_act_ht: false, has_act_assy: false };
+        }
+        const d = byDate[item.date];
+        d.plan_ht += (item.plan_ht || 0);
+        d.assy += (item.assy || 0);
+        if (item.act_hc_ht !== null && item.act_hc_ht !== undefined) {
+          d.act_ht += item.act_hc_ht;
+          d.has_act_ht = true;
+        }
+        if (item.act_hc_assy !== null && item.act_hc_assy !== undefined) {
+          d.act_assy += item.act_hc_assy;
+          d.has_act_assy = true;
+        }
+      });
+
+      const dates = Object.keys(byDate).sort();
+      let sumTotalOT = 0, sumDirectOT = 0, sumSupportOT = 0, sumHoursOT = 0, deficitDays = 0;
+      const dayDetails = [];
+
+      dates.forEach(dt => {
+        const d = byDate[dt];
+        if (typeof getShiftScheduleInfo === 'function') {
+          const parts = dt.split('-').map(Number);
+          if (parts.length === 3) {
+            const sInfo = getShiftScheduleInfo(parts[0], parts[1], parts[2]);
+            if (sInfo) {
+              d.act_ht = sInfo.totalHtHC;
+              d.has_act_ht = true;
+              d.act_assy = sInfo.totalAssyHC;
+              d.has_act_assy = true;
+            }
+          }
+        }
+        const gapVal = isHT
+          ? (d.has_act_ht ? (d.act_ht - d.plan_ht) : null)
+          : (d.has_act_assy ? (d.act_assy - d.assy) : null);
+
+        const fc = computeDailyOTForecast(stage, dt, gapVal, hrsPerShift);
+        if (fc.estTotalOT > 0) {
+          sumTotalOT += fc.estTotalOT;
+          sumDirectOT += fc.estDirectOT;
+          sumSupportOT += fc.estSupportOT;
+          sumHoursOT += fc.estHoursOT;
+          deficitDays++;
+          dayDetails.push(`${formatDateShort(dt)}: ${fc.estTotalOT} HC (${fc.estHoursOT.toFixed(1)}h)`);
+        }
+      });
+
+      sumHoursOT = Math.round(sumHoursOT * 10) / 10;
+      return { monthYm, hrsPerShift, sumTotalOT, sumDirectOT, sumSupportOT, sumHoursOT, deficitDays, dayDetails };
+    }
+
+    function updateChartMonthOTBoxes(filtered) {
+      const elEnd = document.getElementById('dateEnd');
+      let refDate = (elEnd && elEnd.value) ? elEnd.value : '';
+      if (!refDate && Array.isArray(filtered) && filtered.length > 0) {
+        refDate = filtered[filtered.length - 1].date;
+      }
+      if (!refDate && typeof endDate === 'string' && endDate) {
+        refDate = endDate;
+      }
+      const monthYm = (refDate && refDate.length >= 7) ? refDate.slice(0, 7) : '2026-12';
+      const [yStr, mStr] = monthYm.split('-');
+      const monthLabel = `T${Number(mStr)}/${yStr}`;
+
+      ['ht', 'assy'].forEach(stage => {
+        const res = computeMonthlyOTSummary(stage, monthYm);
+        const box = document.getElementById(stage === 'ht' ? 'kpi-ot-box-ht' : 'kpi-ot-box-assy');
+        const elMonth = document.getElementById(stage === 'ht' ? 'kpi-ot-month-ht' : 'kpi-ot-month-assy');
+        const elHc = document.getElementById(stage === 'ht' ? 'kpi-ot-hc-ht' : 'kpi-ot-hc-assy');
+        const elHrs = document.getElementById(stage === 'ht' ? 'kpi-ot-hrs-ht' : 'kpi-ot-hrs-assy');
+        const elNote = document.getElementById(stage === 'ht' ? 'kpi-ot-note-ht' : 'kpi-ot-note-assy');
+
+        if (elMonth) elMonth.textContent = monthLabel;
+        if (elHc) {
+          elHc.textContent = res.sumTotalOT > 0
+            ? `${res.sumTotalOT.toLocaleString('en-US')} HC (${res.sumDirectOT}TT+${res.sumSupportOT}GT)`
+            : '0 HC';
+        }
+        if (elHrs) {
+          elHrs.textContent = `${res.sumHoursOT.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}h`;
+        }
+        if (elNote) {
+          elNote.textContent = res.deficitDays > 0 ? `(${res.deficitDays} ngày thiếu)` : '(Đủ nhân sự)';
+        }
+        if (box) {
+          if (box.classList) {
+            if (res.sumTotalOT > 0) {
+              box.classList.remove('bg-emerald-950/30', 'border-emerald-500/40');
+              box.classList.add('bg-amber-950/35', 'border-amber-500/45');
+            } else {
+              box.classList.remove('bg-amber-950/35', 'border-amber-500/45');
+              box.classList.add('bg-emerald-950/30', 'border-emerald-500/40');
+            }
+          }
+          box.title = res.dayDetails.length
+            ? `Dự toán OT cả tháng ${monthLabel} (${res.hrsPerShift}h/ca):\n` + res.dayDetails.join(' • ')
+            : `Tháng ${monthLabel}: Đủ nhân sự (0 HC / 0.0h OT)`;
+        }
+      });
     }
 
     const otScheduleExpanded = { ht: false, assy: false }; // Mặc định ẩn phần Dự toán OT & Phân bổ line
